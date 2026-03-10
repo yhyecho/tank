@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>鱼缸背景纸定制</title>
+  
+  <!-- 外部引用 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Three.js Import Map -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  
+  <style>
+    :root {
+      --bg: #f5f8fa;
+      --bg-card: #ffffff;
+      --fg: #1a2a3a;
+      --fg-light: #6a7a8a;
+      --accent: #10b981;
+      --accent-light: #34d399;
+      --border: #e2e8f0;
+    }
+    
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Noto Sans SC', -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+    
+    /* 3D Canvas */
+    #canvas-container {
+      width: 100%;
+      height: 260px;
+      position: relative;
+      background: linear-gradient(180deg, #e8f4f8 0%, #d0e8f0 50%, var(--bg) 100%);
+      touch-action: none; /* 关键：防止滚动冲突，让3D区域优先响应手势 */
+    }
+    #three-canvas { width: 100%; height: 100%; display: block; }
+    
+    /* Size Input */
+    .size-input {
+      width: 100%;
+      padding: 10px 8px;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      text-align: center;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--fg);
+      background: var(--bg-card);
+      transition: all 0.2s;
+    }
+    .size-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+    }
+    
+    /* Tabs */
+    .pos-tab, .cat-tab {
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.25s;
+      background: var(--bg);
+      color: var(--fg-light);
+      white-space: nowrap;
+      border: none;
+    }
+    .pos-tab.active, .cat-tab.active {
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+    }
+    
+    /* Paper List */
+    .paper-scroll {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding: 8px 4px 12px 4px;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+    }
+    .paper-scroll::-webkit-scrollbar { display: none; }
+    
+    .paper-item {
+      flex-shrink: 0;
+      width: 70px;
+      height: 90px;
+      border-radius: 12px;
+      overflow: hidden;
+      cursor: pointer;
+      border: 3px solid transparent;
+      transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+      scroll-snap-align: start;
+      position: relative;
+    }
+    .paper-item:active { transform: scale(0.95); }
+    .paper-item.selected {
+      border-color: var(--accent);
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+    }
+    .paper-item.selected::after {
+      content: '';
+      position: absolute;
+      bottom: 4px; right: 4px;
+      width: 18px; height: 18px;
+      background: var(--accent);
+      border-radius: 50%;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='white' stroke-width='3'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M5 13l4 4L19 7' /%3E%3C/svg%3E");
+      background-size: 12px;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+
+    /* Case & Lightbox */
+    .case-card {
+      flex-shrink: 0;
+      width: calc(50% - 6px);
+      background: var(--bg-card);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+    .case-card:active { transform: scale(0.97); }
+    
+    .lightbox {
+      position: fixed; inset: 0; z-index: 200;
+      background: rgba(0,0,0,0.95);
+      display: flex; flex-direction: column;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    .lightbox.active { opacity: 1; pointer-events: auto; }
+    .lightbox-slider { flex: 1; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+    .lightbox-slider::-webkit-scrollbar { display: none; }
+    .lightbox-slide { flex-shrink: 0; width: 100%; height: 100%; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .lightbox-dots { display: flex; justify-content: center; gap: 8px; padding: 16px; }
+    .lightbox-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.3); transition: all 0.2s; }
+    .lightbox-dot.active { background: var(--accent); width: 24px; border-radius: 4px; }
+
+    /* Tips Section */
+    .tips-item { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+    .tips-num {
+      width: 20px; height: 20px; border-radius: 50%; background: var(--accent);
+      color: white; font-size: 12px; font-weight: 600; display: flex;
+      align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;
+    }
+
+    /* Float Button */
+    .float-btn {
+      position: fixed; bottom: 24px; right: 16px; z-index: 100;
+      transform: translateY(100px); opacity: 0; transition: all 0.4s;
+    }
+    .float-btn.visible { transform: translateY(0); opacity: 1; }
+    
+    /* Toast */
+    .toast {
+      position: fixed; top: 50%; left: 50%;
+      transform: translate(-50%, -50%) scale(0.9);
+      background: rgba(0, 0, 0, 0.8); color: white;
+      padding: 12px 24px; border-radius: 30px;
+      font-weight: 500; opacity: 0; pointer-events: none;
+      transition: all 0.25s; z-index: 250;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    
+    /* Utils */
+    .collapsible-content { max-height: 0; overflow: hidden; transition: max-height 0.35s ease-out; }
+    .collapsible-content.open { max-height: 200px; }
+    .faq-answer { max-height: 0; overflow: hidden; transition: max-height 0.3s ease-out; }
+    .faq-answer.open { max-height: 150px; }
+    .reveal { opacity: 0; transform: translateY(20px); transition: all 0.5s ease-out; }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
+    .safe-bottom { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-lg border-b border-gray-100">
+    <div class="flex items-center justify-between px-4 py-3">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+        </div>
+        <span class="font-semibold">鱼缸背景纸</span>
+      </div>
+      <span class="text-xs text-gray-500">双指缩放 · 单指旋转</span>
+    </div>
+  </header>
+  
+  <!-- 3D Preview -->
+  <div id="canvas-container">
+    <canvas id="three-canvas"></canvas>
+  </div>
+
+  <main class="px-4 pt-4 safe-bottom">
+    <!-- Size Settings -->
+    <section class="bg-white rounded-2xl p-4 mb-4 shadow-sm">
+      <button id="size-toggle" class="w-full flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/></svg>
+          </div>
+          <div class="text-left">
+            <h3 class="font-semibold text-sm">鱼缸尺寸设置</h3>
+            <p class="text-xs text-gray-400" id="size-summary">80 × 40 × 45 cm</p>
+          </div>
+        </div>
+        <svg id="size-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2" class="transition-transform duration-300"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div id="size-panel" class="collapsible-content">
+        <div class="pt-4 mt-4 border-t border-gray-100">
+          <div class="grid grid-cols-3 gap-3">
+            <div><label class="block text-xs text-gray-500 mb-2 text-center">长</label><input type="number" id="input-length" class="size-input" value="80" min="20" max="200"></div>
+            <div><label class="block text-xs text-gray-500 mb-2 text-center">宽</label><input type="number" id="input-width" class="size-input" value="40" min="20" max="100"></div>
+            <div><label class="block text-xs text-gray-500 mb-2 text-center">高</label><input type="number" id="input-height" class="size-input" value="45" min="15" max="80"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Position & Category Selector -->
+    <section class="mb-3 space-y-3">
+      <div>
+        <h2 class="font-semibold text-sm mb-2">选择贴纸位置</h2>
+        <div class="flex gap-2" id="pos-tabs">
+          <button class="pos-tab active flex-1" data-pos="back">背面</button>
+          <button class="pos-tab flex-1" data-pos="bottom">底部</button>
+          <button class="pos-tab flex-1" data-pos="sides">两侧</button>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="font-semibold text-sm mb-2">选择款式系列</h2>
+        <div class="flex gap-2 overflow-x-auto pb-1" id="cat-tabs">
+          <button class="cat-tab active" data-cat="light">浅色系</button>
+          <button class="cat-tab" data-cat="wood">木纹系</button>
+          <button class="cat-tab" data-cat="dark">深色系</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Paper Styles List -->
+    <section class="mb-6 bg-white rounded-2xl p-3 shadow-sm">
+      <div class="paper-scroll" id="paper-list">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- Cases -->
+    <section class="reveal mb-6">
+      <h2 class="font-semibold text-sm mb-3">使用案例</h2>
+      <div class="flex flex-wrap gap-3" id="case-grid"></div>
+    </section>
+
+    <!-- Usage Tips -->
+    <section class="reveal bg-white rounded-2xl shadow-sm p-4 mb-6">
+      <h2 class="font-semibold text-sm mb-3 flex items-center gap-2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z" opacity=".2"/><path d="M12 16v-4M12 8h.01"/></svg>
+        使用注意事项
+      </h2>
+      <div class="text-xs text-gray-600 space-y-2">
+        <div class="tips-item">
+          <div class="tips-num">1</div>
+          <p>贴纸建议贴在鱼缸<strong>外壁</strong>，效果更持久。如贴在内壁，请确保胶水安全性。</p>
+        </div>
+        <div class="tips-item">
+          <div class="tips-num">2</div>
+          <p>粘贴前请用酒精或厨房纸巾将缸壁擦拭干净，确保无水渍、油渍。</p>
+        </div>
+        <div class="tips-item">
+          <div class="tips-num">3</div>
+          <p>贴纸采用静电吸附+微胶设计，撕下时建议用吹风机热风加热，可轻松完整撕除。</p>
+        </div>
+        <div class="tips-item">
+          <div class="tips-num">4</div>
+          <p>如收到贴纸有卷边现象，请在平整地面反向卷一下，放置一小时后再粘贴。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="reveal bg-white rounded-2xl shadow-sm overflow-hidden">
+      <div class="p-4 border-b border-gray-100"><h2 class="font-semibold text-sm">常见问题</h2></div>
+      <div id="faq-list">
+        <div class="faq-item">
+          <button class="faq-toggle w-full flex items-center justify-between p-4">
+            <span class="text-sm">贴纸会不会留胶？</span>
+            <svg class="faq-icon w-4 h-4 text-gray-400 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div class="faq-answer px-4 text-xs text-gray-500 leading-relaxed"><div class="pb-4">采用优质背胶配方，撕下不留残胶。建议更换时用吹风机加热一下，可更轻松完整撕下。</div></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-toggle w-full flex items-center justify-between p-4">
+            <span class="text-sm">贴纸长期泡水会褪色吗？</span>
+            <svg class="faq-icon w-4 h-4 text-gray-400 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div class="faq-answer px-4 text-xs text-gray-500 leading-relaxed"><div class="pb-4">专业防水印刷，表面覆防水保护层，正常水下使用可保持2-3年不褪色。</div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Float Contact Button -->
+  <div class="float-btn" id="float-btn">
+    <button id="copy-btn" class="w-14 h-14 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/30 active:scale-95 transition-transform">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="white">
+        <path d="M8.5 12.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/>
+        <path d="M12 2C6.477 2 2 6.477 2 12c0 1.89.525 3.66 1.438 5.168L2.546 20.2A1 1 0 0 0 3.8 21.454l3.032-.892A9.96 9.96 0 0 0 12 22c5.523 0 10-4.477 10-10S17.523 2 12 2z"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Lightbox -->
+  <div class="lightbox" id="lightbox">
+    <div class="lightbox-header">
+      <div>
+        <h3 id="lightbox-title" class="font-semibold">案例详情</h3>
+        <p id="lightbox-subtitle" class="text-xs text-gray-400"></p>
+      </div>
+      <button id="lightbox-close" class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="lightbox-slider" id="lightbox-slider"></div>
+    <div class="lightbox-dots" id="lightbox-dots"></div>
+  </div>
+  
+  <!-- Toast -->
+  <div class="toast" id="toast">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
+    已复制微信号
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ==================== Data ====================
+    const paperData = {
+      light: [
+        { id: 'l1', color: '#FEF3C7' }, { id: 'l2', color: '#FDE68A' }, { id: 'l3', color: '#FCD34D' },
+        { id: 'l4', color: '#FBBF24' }, { id: 'l5', color: '#F59E0B' }, { id: 'l6', color: '#FFFbeb' },
+        { id: 'l7', color: '#FEF9C3' }, { id: 'l8', color: '#ECFDF5' }, { id: 'l9', color: '#F0FDF4' },
+        { id: 'l10', color: '#FFFBEB' }, { id: 'l11', color: '#FDF4FF' }, { id: 'l12', color: '#FAFAFA' }
+      ],
+      wood: [
+        { id: 'w1', color: '#D97706' }, { id: 'w2', color: '#B45309' }, { id: 'w3', color: '#92400E' },
+        { id: 'w4', color: '#78350F' }, { id: 'w5', color: '#A16207' }, { id: 'w6', color: '#CA8A04' },
+        { id: 'w7', color: '#854D0E' }, { id: 'w8', color: '#713F12' }, { id: 'w9', color: '#365314' },
+        { id: 'w10', color: '#166534' }, { id: 'w11', color: '#15803D' }, { id: 'w12', color: '#4D7C0F' }
+      ],
+      dark: [
+        { id: 'd1', color: '#1E3A8A' }, { id: 'd2', color: '#1E40AF' }, { id: 'd3', color: '#172554' },
+        { id: 'd4', color: '#0F172A' }, { id: 'd5', color: '#1F2937' }, { id: 'd6', color: '#111827' },
+        { id: 'd7', color: '#134E4A' }, { id: 'd8', color: '#115E59' }, { id: 'd9', color: '#0F766E' },
+        { id: 'd10', color: '#0E7490' }, { id: 'd11', color: '#155E75' }, { id: 'd12', color: '#164E63' }
+      ]
+    };
+
+    const casesData = [
+      { id: 1, title: '剃刀龟发色缸', location: '广州', size: '120cm', type: '木纹系', typeColor: '#ca8a04', images: ['#a16207', '#ca8a04', '#b45309'] },
+      { id: 2, title: '种龟繁殖池', location: '成都', size: '150cm', type: '深色系', typeColor: '#1e40af', images: ['#1e3a5f', '#172554'] },
+      { id: 3, title: '苗子育苗箱', location: '上海', size: '60cm', type: '浅色系', typeColor: '#ca8a04', images: ['#fef9c3', '#fde68a', '#fef3c7'] },
+      { id: 4, title: '黄缘闭壳龟缸', location: '杭州', size: '100cm', type: '木纹系', typeColor: '#ca8a04', images: ['#92400e'] },
+      { id: 5, title: '麝香龟展示缸', location: '北京', size: '80cm', type: '深色系', typeColor: '#1e40af', images: ['#0f172a', '#1e3a5f'] },
+      { id: 6, title: '地图龟苗培育', location: '深圳', size: '90cm', type: '浅色系', typeColor: '#ca8a04', images: ['#fef9c3', '#fffbeb'] }
+    ];
+
+    // ==================== State ====================
+    const state = {
+      size: { length: 80, width: 40, height: 45 },
+      position: 'back', 
+      category: 'light',
+      selections: {
+        back: { cat: 'light', id: 'l1', color: '#FEF3C7' },
+        bottom: { cat: 'light', id: 'l1', color: '#FEF3C7' },
+        sides: { cat: 'dark', id: 'd1', color: '#1E3A8A' }
+      }
+    };
+
+    // ==================== Three.js ====================
+    const canvas = document.getElementById('three-canvas');
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 100);
+    camera.position.set(2.8, 2.2, 3.2);
+    
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    
+    // 启用缩放和旋转
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.enableZoom = true; // 允许缩放
+    controls.enablePan = false; 
+    controls.minDistance = 2;   
+    controls.maxDistance = 6;   
+    
+    // Lights
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(4, 6, 4);
+    scene.add(dirLight);
+    
+    const tankGroup = new THREE.Group();
+    const paperMeshes = {};
+    
+    function buildTank() {
+      // Clear previous
+      while (tankGroup.children.length) {
+        const c = tankGroup.children[0];
+        if (c.geometry) c.geometry.dispose();
+        if (c.material) c.material.dispose();
+        tankGroup.remove(c);
+      }
+      
+      const s = 0.018;
+      const l = Math.max(0.1, state.size.length * s);
+      const w = Math.max(0.1, state.size.width * s);
+      const h = Math.max(0.1, state.size.height * s);
+      
+      // Glass Material
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xaaddff, metalness: 0, roughness: 0.05, transmission: 0.92, transparent: true, opacity: 0.15, side: THREE.DoubleSide
+      });
+      
+      // Panels
+      const panels = [
+        { pos: [0, 0, w/2], size: [l, h, 0.008] }, { pos: [0, 0, -w/2], size: [l, h, 0.008] },
+        { pos: [l/2, 0, 0], size: [0.008, h, w] }, { pos: [-l/2, 0, 0], size: [0.008, h, w] },
+        { pos: [0, -h/2, 0], size: [l, 0.008, w] }
+      ];
+      
+      panels.forEach(p => {
+        const geo = new THREE.BoxGeometry(...p.size);
+        const mesh = new THREE.Mesh(geo, glassMat.clone());
+        mesh.position.set(...p.pos);
+        tankGroup.add(mesh);
+      });
+      
+      // Edges
+      const edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(l, h, w));
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x88ddff, transparent: true, opacity: 0.4 });
+      tankGroup.add(new THREE.LineSegments(edgeGeo, edgeMat));
+      
+      // Papers
+      const paperConfigs = [
+        { pos: [0, 0, -w/2 - 0.015], size: [l, h], name: 'back' },
+        { pos: [0, -h/2 - 0.015, 0], size: [l, w], rot: [-Math.PI/2, 0, 0], name: 'bottom' },
+        { pos: [-l/2 - 0.015, 0, 0], size: [w, h], rot: [0, Math.PI/2, 0], name: 'sides' },
+        { pos: [l/2 + 0.015, 0, 0], size: [w, h], rot: [0, -Math.PI/2, 0], name: 'sides2' }
+      ];
+      
+      paperConfigs.forEach(cfg => {
+        const key = cfg.name === 'sides2' ? 'sides' : cfg.name;
+        const geo = new THREE.PlaneGeometry(cfg.size[0], cfg.size[1]);
+        const mat = new THREE.MeshStandardMaterial({ color: state.selections[key].color, side: THREE.DoubleSide, roughness: 0.8 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(...cfg.pos);
+        if (cfg.rot) mesh.rotation.set(...cfg.rot);
+        tankGroup.add(mesh);
+        paperMeshes[cfg.name] = mesh;
+      });
+      
+      scene.add(tankGroup);
+    }
+    
+    function updatePaperMaterial(positionKey) {
+      const color = state.selections[positionKey].color;
+      if (paperMeshes[positionKey]) paperMeshes[positionKey].material.color.set(color);
+      if (positionKey === 'sides' && paperMeshes['sides2']) paperMeshes['sides2'].material.color.set(color);
+    }
+    
+    buildTank();
+    
+    // Auto rotate logic
+    let autoRotate = true;
+    controls.addEventListener('start', () => autoRotate = false);
+    
+    function animate() {
+      requestAnimationFrame(animate);
+      if (autoRotate) tankGroup.rotation.y += 0.003;
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+    
+    new ResizeObserver(() => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    }).observe(container);
+
+    // ==================== UI Logic ====================
+    
+    // 1. Size Panel
+    const sizeToggle = document.getElementById('size-toggle');
+    const sizePanel = document.getElementById('size-panel');
+    const sizeArrow = document.getElementById('size-arrow');
+    const sizeSummary = document.getElementById('size-summary');
+    
+    sizeToggle.addEventListener('click', () => {
+      const open = sizePanel.classList.toggle('open');
+      sizeArrow.style.transform = open ? 'rotate(180deg)' : '';
+    });
+    
+    const inputL = document.getElementById('input-length');
+    const inputW = document.getElementById('input-width');
+    const inputH = document.getElementById('input-height');
+    
+    function handleSizeChange() {
+      state.size.length = Math.max(20, Math.min(200, parseInt(inputL.value) || 80));
+      state.size.width = Math.max(20, Math.min(100, parseInt(inputW.value) || 40));
+      state.size.height = Math.max(15, Math.min(80, parseInt(inputH.value) || 45));
+      sizeSummary.textContent = `${state.size.length} × ${state.size.width} × ${state.size.height} cm`;
+      buildTank();
+    }
+    
+    [inputL, inputW, inputH].forEach(inp => {
+      inp.addEventListener('change', handleSizeChange);
+    });
+    
+    // 2. Position & Category Tabs
+    const posTabs = document.querySelectorAll('.pos-tab');
+    posTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        posTabs.forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        state.position = tab.dataset.pos;
+        
+        // Auto switch category tab to match current selection
+        const currentSelection = state.selections[state.position];
+        state.category = currentSelection.cat;
+        document.querySelectorAll('.cat-tab').forEach(ct => ct.classList.toggle('active', ct.dataset.cat === state.category));
+        renderPaperList();
+      });
+    });
+    
+    const catTabs = document.querySelectorAll('.cat-tab');
+    catTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        catTabs.forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        state.category = tab.dataset.cat;
+        renderPaperList();
+      });
+    });
+    
+    // 3. Paper List Rendering
+    const paperListContainer = document.getElementById('paper-list');
+    
+    function renderPaperList() {
+      const items = paperData[state.category];
+      const currentPosSelection = state.selections[state.position];
+      
+      paperListContainer.innerHTML = items.map(p => `
+        <div class="paper-item ${p.id === currentPosSelection.id ? 'selected' : ''}" 
+             data-id="${p.id}" 
+             data-color="${p.color}"
+             style="background: ${p.color};">
+        </div>
+      `).join('');
+      
+      paperListContainer.querySelectorAll('.paper-item').forEach(item => {
+        item.addEventListener('click', () => {
+          paperListContainer.querySelectorAll('.paper-item').forEach(i => i.classList.remove('selected'));
+          item.classList.add('selected');
+          
+          state.selections[state.position] = {
+            cat: state.category,
+            id: item.dataset.id,
+            color: item.dataset.color
+          };
+          
+          updatePaperMaterial(state.position);
+        });
+      });
+    }
+    renderPaperList();
+
+    // 4. Cases & Lightbox
+    const caseGrid = document.getElementById('case-grid');
+    const lightbox = document.getElementById('lightbox');
+    const lightboxSlider = document.getElementById('lightbox-slider');
+    const lightboxDots = document.getElementById('lightbox-dots');
+    const lightboxTitle = document.getElementById('lightbox-title');
+    const lightboxSubtitle = document.getElementById('lightbox-subtitle');
+    const lightboxClose = document.getElementById('lightbox-close');
+    
+    casesData.forEach(c => {
+      const card = document.createElement('div');
+      card.className = 'case-card';
+      card.innerHTML = `
+        <div class="h-24 rounded-t-xl relative" style="background: ${c.images[0]};">
+          <span class="absolute top-2 left-2 px-2 py-0.5 bg-white/90 rounded-full text-xs font-medium" style="color: ${c.typeColor}">${c.type}</span>
+          ${c.images.length > 1 ? `
+            <span class="absolute bottom-2 right-2 px-1.5 py-0.5 bg-black/50 rounded text-white text-xs flex items-center gap-1">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+              ${c.images.length}
+            </span>
+          ` : ''}
+        </div>
+        <div class="p-3">
+          <h4 class="font-medium text-sm">${c.title}</h4>
+          <p class="text-xs text-gray-400 mt-1">${c.location} · ${c.size}缸</p>
+        </div>
+      `;
+      card.addEventListener('click', () => openLightbox(c));
+      caseGrid.appendChild(card);
+    });
+    
+    function openLightbox(caseData) {
+      lightboxTitle.textContent = caseData.title;
+      lightboxSubtitle.textContent = `${caseData.location} · ${caseData.size}缸 · ${caseData.type}`;
+      lightboxSlider.innerHTML = caseData.images.map(img => `
+        <div class="lightbox-slide">
+          <div style="width: 100%; height: 50vh; background: ${img}; border-radius: 12px;"></div>
+        </div>
+      `).join('');
+      
+      if (caseData.images.length > 1) {
+        lightboxDots.innerHTML = caseData.images.map((_, i) => `<div class="lightbox-dot ${i === 0 ? 'active' : ''}"></div>`).join('');
+        lightboxSlider.onscroll = () => {
+          const idx = Math.round(lightboxSlider.scrollLeft / lightboxSlider.clientWidth);
+          lightboxDots.querySelectorAll('.lightbox-dot').forEach((dot, i) => dot.classList.toggle('active', i === idx));
+        };
+      } else {
+        lightboxDots.innerHTML = '';
+      }
+      lightbox.classList.add('active');
+      lightboxSlider.scrollLeft = 0;
+    }
+    
+    lightboxClose.addEventListener('click', () => lightbox.classList.remove('active'));
+    lightbox.addEventListener('click', (e) => { if(e.target === lightbox) lightbox.classList.remove('active'); });
+
+    // 5. Copy Button Logic
+    const floatBtn = document.getElementById('float-btn');
+    const copyBtn = document.getElementById('copy-btn');
+    const toast = document.getElementById('toast');
+    
+    copyBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText('AquaScene_GT').then(() => {
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 1500);
+      });
+    });
+
+    window.addEventListener('scroll', () => floatBtn.classList.toggle('visible', window.scrollY > 200));
+    
+    // 6. Reveal Animation
+    const reveals = document.querySelectorAll('.reveal');
+    const obs = new IntersectionObserver(entries => entries.forEach(e => e.isIntersecting && e.target.classList.add('visible')), { threshold: 0.1 });
+    reveals.forEach(el => obs.observe(el));
+
+    // 7. FAQ Toggle
+    document.querySelectorAll('.faq-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ans = btn.nextElementSibling;
+        const icon = btn.querySelector('.faq-icon');
+        const open = ans.classList.toggle('open');
+        icon.style.transform = open ? 'rotate(45deg)' : '';
+      });
+    });
+
+  </script>
+</body>
+</html>
